@@ -22,6 +22,7 @@ Works with the built-in [Local To-do](https://www.home-assistant.io/integrations
 - **Sorting** — manual (HA's order), alphabetical, or by created date. Sort applies inside groups when categories are on.
 - **Add-bar position** — top (under the header) or bottom (below the list). Toggleable click-to-check on rows.
 - **Touch-friendly scrolling** — the list owns its own scroll area: reaching the end of the list never scrolls or pull-to-refreshes the dashboard behind it, and a cancelled touch drag can no longer leave the list stuck.
+- **Keyboard-aware** — with `fill_screen`, the card follows the on-screen keyboard (measured from `window.visualViewport`, so it works on older iOS Safari too), and a focused add or edit field is scrolled into view above it.
 - **Theme-aware styling** — every color and dimension is a CSS custom property routed through HA's `--rgb-*` variables, so it follows light/dark themes automatically.
 - **Customization slots** — drop-in custom CSS via `style:` or `card_mod:`, plus a YAML editor for category colors. All `.sl-*` class names are stable.
 - **Visual editor** — collapsible sections for Header / To-do items / Quantities / Completed items / Add items / Categories / Customization. Every option has a label and a sensible default.
@@ -126,6 +127,11 @@ The add row supports click and keyboard entry. A few behaviours are worth knowin
   the input is cleared, so holding down Enter or hammering *Add* cannot create
   duplicate rows.
 
+- **The keyboard doesn't cover the input.** With `fill_screen`, the card shrinks to
+  the visible area when the on-screen keyboard opens and scrolls the focused field
+  above it — including on older iOS, where the keyboard does not resize the page
+  itself. Both fields render at a 16px minimum so focusing them never zooms the page.
+
 ## 🏷️ Categories
 
 Type a `[Category]` prefix in front of any item to bucket it:
@@ -203,6 +209,7 @@ Notable hooks (full list of `.sl-*` classes and `--shopping-list-*` variables in
 
 - `--shopping-list-radius`, `--shopping-list-inner-radius` — corner roundness. The card ships **square** (`--shopping-list-radius: 0`); set it to round the outer corners again while item rows, inputs and buttons keep the inner radius.
 - `--shopping-list-accent`, `--shopping-list-button-bg` — primary actions
+- `--shopping-list-input-font-size` — add / edit field text size; the effective size never drops below `16px`, because iOS zooms the page in when a focused field is smaller
 - `--shopping-list-item-bg`, `--shopping-list-item-bg-hover` — item rows
 - `--shopping-list-category-color` — category label color (set inline by `category_colors`)
 - `--shopping-list-quantity-badge-*`, `--shopping-list-quantity-step-*` — quantity controls

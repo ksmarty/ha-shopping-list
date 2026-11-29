@@ -69,6 +69,7 @@ export class ShoppingListCard extends LitElement implements LovelaceCard {
   @state() private _draggedUid: string | null = null;
   private _dropPosition: "above" | "below" = "above";
   private _resizeHandler: (() => void) | null = null;
+  private _viewportHandler: (() => void) | null = null;
   private _touchDragUid: string | null = null;
 
   private _unsub?: () => void;
@@ -108,6 +109,14 @@ export class ShoppingListCard extends LitElement implements LovelaceCard {
     super.disconnectedCallback();
     this._teardownSubscription();
     this._teardownConnectionMonitoring();
+    this._teardownFillScreen();
+  }
+
+  public connectedCallback(): void {
+    super.connectedCallback();
+    if (this._config?.fill_screen) {
+      this._setupFillScreen();
+    }
   }
 
   protected firstUpdated(changed: PropertyValues): void {
@@ -155,10 +164,23 @@ export class ShoppingListCard extends LitElement implements LovelaceCard {
     }
   };
 
+  /**
+   * Height available to the card, measured against what the user can actually
+   * see. Older iOS Safari never shrinks `window.innerHeight` when the on-screen
+   * keyboard opens — only the visual viewport does — so measuring against
+   * `innerHeight` left the bottom of the card, and the add field with it,
+   * underneath the keyboard.
+   */
   private _updateFillScreenHeight(): void {
     const rect = this.getBoundingClientRect();
-    const available = window.innerHeight - rect.top;
-    this.style.setProperty("--shopping-list-host-height", `${Math.max(200, available)}px`);
+    const viewport = window.visualViewport;
+    const visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+    const available = Math.round(visibleBottom - rect.top);
+    // Never taller than the visible strip, otherwise the add row ends up under
+    // the keyboard again. A degenerate measurement (card scrolled out of view)
+    // falls back to a sane minimum instead of collapsing the card.
+    const height = available > 0 ? available : 200;
+    this.style.setProperty("--shopping-list-host-height", `${height}px`);
   }
 
   private _setupFillScreen(): void {
@@ -167,8 +189,18 @@ export class ShoppingListCard extends LitElement implements LovelaceCard {
     this.classList.add("sl-host--fill-screen");
     this.addEventListener("wheel", this._fillScreenWheelHandler, { passive: false });
     if (this._resizeHandler) return;
+
     this._resizeHandler = () => this._updateFillScreenHeight();
     window.addEventListener("resize", this._resizeHandler);
+
+    // The keyboard shows up as a resize (and sometimes a scroll) of the visual
+    // viewport, never as a window resize on older iOS.
+    const viewport = window.visualViewport;
+    if (viewport) {
+      this._viewportHandler = () => this._updateFillScreenHeight();
+      viewport.addEventListener("resize", this._viewportHandler);
+      viewport.addEventListener("scroll", this._viewportHandler);
+    }
   }
 
   private _teardownFillScreen(): void {
@@ -178,8 +210,44 @@ export class ShoppingListCard extends LitElement implements LovelaceCard {
       window.removeEventListener("resize", this._resizeHandler);
       this._resizeHandler = null;
     }
+    const viewport = window.visualViewport;
+    if (this._viewportHandler && viewport) {
+      viewport.removeEventListener("resize", this._viewportHandler);
+      viewport.removeEventListener("scroll", this._viewportHandler);
+    }
+    this._viewportHandler = null;
     this.style.removeProperty("--shopping-list-host-height");
     this.style.overflow = "";
+  }
+
+  /**
+   * Make sure the field the user is typing in is not hidden behind the
+   * keyboard. `fill_screen` cards shrink themselves, which is enough; a card
+   * that is taller than the visible area still needs the page scrolled.
+   */
+  private _onFieldFocus = (ev: FocusEvent): void => {
+    const field = ev.target as HTMLElement | null;
+    if (!field) return;
+    // iOS animates the keyboard in, and reports the new viewport height only
+    // once it has settled. Re-check a couple of times instead of once.
+    for (const delay of [60, 350]) {
+      window.setTimeout(() => this._revealField(field), delay);
+    }
+  };
+
+  private _revealField(field: HTMLElement): void {
+    if (!field.isConnected) return;
+    if (this.classList.contains("sl-host--fill-screen")) {
+      this._updateFillScreenHeight();
+    }
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const rect = field.getBoundingClientRect();
+    const visibleBottom = viewport.offsetTop + viewport.height;
+    const overflow = rect.bottom + 12 - visibleBottom;
+    if (overflow > 0) {
+      window.scrollBy({ top: overflow, behavior: "smooth" });
+    }
   }
 
   /* --- Offline support --- */
@@ -1277,6 +1345,7 @@ export class ShoppingListCard extends LitElement implements LovelaceCard {
                 type="text"
                 .value=${this._editDraft}
                 aria-label="Edit item"
+                @focus=${this._onFieldFocus}
                 @click=${(ev: Event) => ev.stopPropagation()}
                 @input=${(ev: Event) => {
                   this._editDraft = (ev.target as HTMLInputElement).value;
@@ -1424,6 +1493,7 @@ export class ShoppingListCard extends LitElement implements LovelaceCard {
           type="text"
           placeholder="Add an item…"
           .value=${this._draft}
+          @focus=${this._onFieldFocus}
           @input=${(ev: Event) => {
             this._draft = (ev.target as HTMLInputElement).value;
           }}

@@ -75,7 +75,7 @@ export const cardStyles = css`
     --shopping-list-input-border-focus: 1px solid var(--shopping-list-accent);
     --shopping-list-input-radius: var(--shopping-list-inner-radius);
     --shopping-list-input-padding: 10px 14px;
-    --shopping-list-input-font-size: 0.95rem;
+    --shopping-list-input-font-size: 1rem;
 
     --shopping-list-button-bg: var(--shopping-list-accent);
     --shopping-list-button-fg: var(--text-primary-color, white);
@@ -368,6 +368,9 @@ export const cardStyles = css`
     font: inherit;
     outline: none;
     padding: 2px 0;
+    /* iOS Safari zooms the page in on a field smaller than 16px, which pushes
+       the field off screen on older iPhones. Never go below it. */
+    font-size: max(16px, 1em);
   }
   .sl-edit-input::selection {
     background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.35);
@@ -577,7 +580,9 @@ export const cardStyles = css`
     border-radius: var(--shopping-list-input-radius);
     padding: var(--shopping-list-input-padding);
     font: inherit;
-    font-size: var(--shopping-list-input-font-size);
+    /* Clamped at 16px: iOS Safari zooms in on a focused field smaller than
+       that and leaves the field off screen on older iPhones. */
+    font-size: max(16px, var(--shopping-list-input-font-size));
     outline: none;
     transition:
       background 120ms ease,

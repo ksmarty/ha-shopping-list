@@ -823,7 +823,7 @@ var Xe = o`
     --shopping-list-input-border-focus: 1px solid var(--shopping-list-accent);
     --shopping-list-input-radius: var(--shopping-list-inner-radius);
     --shopping-list-input-padding: 10px 14px;
-    --shopping-list-input-font-size: 0.95rem;
+    --shopping-list-input-font-size: 1rem;
 
     --shopping-list-button-bg: var(--shopping-list-accent);
     --shopping-list-button-fg: var(--text-primary-color, white);
@@ -1116,6 +1116,9 @@ var Xe = o`
     font: inherit;
     outline: none;
     padding: 2px 0;
+    /* iOS Safari zooms the page in on a field smaller than 16px, which pushes
+       the field off screen on older iPhones. Never go below it. */
+    font-size: max(16px, 1em);
   }
   .sl-edit-input::selection {
     background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.35);
@@ -1325,7 +1328,9 @@ var Xe = o`
     border-radius: var(--shopping-list-input-radius);
     padding: var(--shopping-list-input-padding);
     font: inherit;
-    font-size: var(--shopping-list-input-font-size);
+    /* Clamped at 16px: iOS Safari zooms in on a focused field smaller than
+       that and leaves the field off screen on older iPhones. */
+    font-size: max(16px, var(--shopping-list-input-font-size));
     outline: none;
     transition:
       background 120ms ease,
@@ -1798,9 +1803,12 @@ Q.customCards = Q.customCards || [], Q.customCards.find((e) => e.type === "shopp
 }), console.info(`%c SHOPPING-LIST-CARD %c v${Be} `, "color: white; background: #03a9f4; font-weight: 700;", "color: #03a9f4; background: white; font-weight: 700;");
 var $ = (Z = class extends B {
 	constructor(...e) {
-		super(...e), this._items = [], this._loading = !1, this._draft = "", this._completedExpanded = !1, this._editDraft = "", this._editQuantity = 1, this._addQuantity = 1, this._adding = !1, this._collapsedCategories = /* @__PURE__ */ new Set(), this._connected = !0, this._offlineQueue = [], this._draggedUid = null, this._dropPosition = "above", this._resizeHandler = null, this._touchDragUid = null, this._focusEditOnUpdate = !1, this._connectionUnsubs = [], this._itemOrder = [], this._fillScreenWheelHandler = (e) => {
+		super(...e), this._items = [], this._loading = !1, this._draft = "", this._completedExpanded = !1, this._editDraft = "", this._editQuantity = 1, this._addQuantity = 1, this._adding = !1, this._collapsedCategories = /* @__PURE__ */ new Set(), this._connected = !0, this._offlineQueue = [], this._draggedUid = null, this._dropPosition = "above", this._resizeHandler = null, this._viewportHandler = null, this._touchDragUid = null, this._focusEditOnUpdate = !1, this._connectionUnsubs = [], this._itemOrder = [], this._fillScreenWheelHandler = (e) => {
 			let t = this.renderRoot.querySelector(".sl-list-scroll");
 			(!t || !t.contains(e.target) || t.scrollHeight <= t.clientHeight) && e.preventDefault();
+		}, this._onFieldFocus = (e) => {
+			let t = e.target;
+			if (t) for (let e of [60, 350]) window.setTimeout(() => this._revealField(t), e);
 		}, this._onTouchCancel = () => {
 			this._clearTouchDragState();
 		}, this._toggleCompletedExpanded = () => {
@@ -1825,7 +1833,10 @@ var $ = (Z = class extends B {
 		return (this._config?.show_header ? 2 : 1) + Math.min(this._items.length, 6);
 	}
 	disconnectedCallback() {
-		super.disconnectedCallback(), this._teardownSubscription(), this._teardownConnectionMonitoring();
+		super.disconnectedCallback(), this._teardownSubscription(), this._teardownConnectionMonitoring(), this._teardownFillScreen();
+	}
+	connectedCallback() {
+		super.connectedCallback(), this._config?.fill_screen && this._setupFillScreen();
 	}
 	firstUpdated(e) {
 		super.firstUpdated(e), this._config?.fill_screen && this._setupFillScreen();
@@ -1840,14 +1851,30 @@ var $ = (Z = class extends B {
 		!t || !this.hass || t !== this._lastEntity && (this._lastEntity = t, this._setupSubscription(t), this._setupConnectionMonitoring());
 	}
 	_updateFillScreenHeight() {
-		let e = this.getBoundingClientRect(), t = window.innerHeight - e.top;
-		this.style.setProperty("--shopping-list-host-height", `${Math.max(200, t)}px`);
+		let e = this.getBoundingClientRect(), t = window.visualViewport, n = t ? t.offsetTop + t.height : window.innerHeight, r = Math.round(n - e.top), i = r > 0 ? r : 200;
+		this.style.setProperty("--shopping-list-host-height", `${i}px`);
 	}
 	_setupFillScreen() {
-		this._updateFillScreenHeight(), this.style.overflow = "hidden", this.classList.add("sl-host--fill-screen"), this.addEventListener("wheel", this._fillScreenWheelHandler, { passive: !1 }), !this._resizeHandler && (this._resizeHandler = () => this._updateFillScreenHeight(), window.addEventListener("resize", this._resizeHandler));
+		if (this._updateFillScreenHeight(), this.style.overflow = "hidden", this.classList.add("sl-host--fill-screen"), this.addEventListener("wheel", this._fillScreenWheelHandler, { passive: !1 }), this._resizeHandler) return;
+		this._resizeHandler = () => this._updateFillScreenHeight(), window.addEventListener("resize", this._resizeHandler);
+		let e = window.visualViewport;
+		e && (this._viewportHandler = () => this._updateFillScreenHeight(), e.addEventListener("resize", this._viewportHandler), e.addEventListener("scroll", this._viewportHandler));
 	}
 	_teardownFillScreen() {
-		this.classList.remove("sl-host--fill-screen"), this.removeEventListener("wheel", this._fillScreenWheelHandler), this._resizeHandler &&= (window.removeEventListener("resize", this._resizeHandler), null), this.style.removeProperty("--shopping-list-host-height"), this.style.overflow = "";
+		this.classList.remove("sl-host--fill-screen"), this.removeEventListener("wheel", this._fillScreenWheelHandler), this._resizeHandler &&= (window.removeEventListener("resize", this._resizeHandler), null);
+		let e = window.visualViewport;
+		this._viewportHandler && e && (e.removeEventListener("resize", this._viewportHandler), e.removeEventListener("scroll", this._viewportHandler)), this._viewportHandler = null, this.style.removeProperty("--shopping-list-host-height"), this.style.overflow = "";
+	}
+	_revealField(e) {
+		if (!e.isConnected) return;
+		this.classList.contains("sl-host--fill-screen") && this._updateFillScreenHeight();
+		let t = window.visualViewport;
+		if (!t) return;
+		let n = e.getBoundingClientRect(), r = t.offsetTop + t.height, i = n.bottom + 12 - r;
+		i > 0 && window.scrollBy({
+			top: i,
+			behavior: "smooth"
+		});
 	}
 	_setupConnectionMonitoring() {
 		this._teardownConnectionMonitoring();
@@ -2445,6 +2472,7 @@ var $ = (Z = class extends B {
                 type="text"
                 .value=${this._editDraft}
                 aria-label="Edit item"
+                @focus=${this._onFieldFocus}
                 @click=${(e) => e.stopPropagation()}
                 @input=${(e) => {
 			this._editDraft = e.target.value;
@@ -2543,6 +2571,7 @@ var $ = (Z = class extends B {
           type="text"
           placeholder="Add an item…"
           .value=${this._draft}
+          @focus=${this._onFieldFocus}
           @input=${(e) => {
 			this._draft = e.target.value;
 		}}

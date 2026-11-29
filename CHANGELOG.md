@@ -30,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the end of the list chained to the dashboard (pull-to-refresh). A cancelled
   touch now clears the drag state, the drag handle owns its gestures, and the
   card / scroll area stop scroll chaining with `overscroll-behavior`.
+- The add and edit fields are no longer hidden behind the on-screen keyboard on
+  older iOS, where Safari never shrinks `window.innerHeight`: the fill-screen
+  height is now measured from `window.visualViewport`, re-measured when the
+  keyboard opens, and a focused field that still sits under the keyboard is
+  scrolled into view.
+- Focusing the add or edit field no longer zooms the whole page on mobile —
+  both inputs now render at a 16px minimum.
 
 ## [0.1.0] - 2026-05-08
 
